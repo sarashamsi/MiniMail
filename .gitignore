@@ -1,0 +1,8 @@
+﻿*.db
+data/
+__pycache__/
+received/
+tmp/
+.venv/
+*.pyc
+.env
