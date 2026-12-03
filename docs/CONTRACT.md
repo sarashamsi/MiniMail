@@ -55,6 +55,11 @@ A command not allowed in the current state receives code 403.
 - NAME_SERVER: name server address
 - DATA_DIR: persistent data directory
 - LISTEN_PORT: TCP listening port (default 2525)
+- TEMP_DIR: temporary files directory
+- DB_PATH: SQLite database path
+- ATTACHMENTS_DIR: permanent attachment directory
+- NAME_SERVER_PORT: DNS server port
+- RELAY_PORT: server-to-server communication port
 
 ## 6. Database
 SQLite is used for persistent storage.
@@ -89,19 +94,20 @@ Temporary files must not be treated as completed attachments.
 - Responses must follow the project specification.
 
 ## 9. Handler Registration
-The server maintains a handlers dictionary:
 
-    handlers = {}
+The server maintains a HANDLERS dictionary:
+
+    HANDLERS = {}
 
 Each command is registered by its uppercase type.
 
 Example:
 
-    handlers["LOGIN"] = handle_login
+    HANDLERS["LOGIN"] = handle_login
 
 ## 10. Team Responsibilities
 - Person 1: server core, database, authentication and local mail commands.
 - Person 2: server-to-server communication and relay.
 - Person 3: client and attachment transfer.
 
-This document is a draft and must be reviewed by all team members before the interface is considered final.
+This contract reflects the current server implementation and should be reviewed during final team integration.
