@@ -4,6 +4,7 @@ import sqlite3
 import json
 import hashlib
 import hmac
+import shutil
 
 
 def get_connection(db_path):
@@ -211,6 +212,16 @@ def save_mail(db_path, mail, complete=True):
 
     except sqlite3.IntegrityError:
         conn.rollback()
+
+        # Another thread may have inserted this ID after our initial SELECT.
+        existing = conn.execute(
+            "SELECT fingerprint FROM delivered_ids WHERE msg_id = ?",
+            (msg_id,)
+        ).fetchone()
+
+        if existing is not None and existing["fingerprint"] == fingerprint:
+            return "duplicate"
+
         return "conflict"
 
     finally:
@@ -370,3 +381,247 @@ def discard_mail(db_path, msg_id, owner):
     finally:
         conn.close()
 
+
+
+class Store:
+    """Object-oriented interface for the mail storage layer."""
+
+    def __init__(self, db_path, attachments_dir=None):
+        self.db_path = db_path
+        self.attachments_dir = os.path.abspath(
+            attachments_dir or os.path.join(
+                os.path.dirname(os.path.abspath(db_path)),
+                "attachments"
+            )
+        )
+        init_db(self.db_path)
+
+    def user_exists(self, username):
+        conn = get_connection(self.db_path)
+        try:
+            row = conn.execute(
+                "SELECT 1 FROM users WHERE name = ?",
+                (username,)
+            ).fetchone()
+            return row is not None
+        finally:
+            conn.close()
+
+    def create_user(self, username, password):
+        return create_user(self.db_path, username, password)
+
+    def check_login(self, username, password):
+        return check_login(self.db_path, username, password)
+
+    def save_mail(self, mail, complete=True):
+        return save_mail(self.db_path, mail, complete)
+
+    def list_mails(self, username):
+        return list_mails(self.db_path, username)
+
+    def get_mail(self, username, msg_id):
+        return get_mail(self.db_path, username, msg_id)
+
+    def mark_read(self, username, msg_id):
+        return mark_read(self.db_path, username, msg_id)
+
+    def persist_attachments(self, msg_id, attachments, temp_paths):
+        """Move verified temporary files to permanent storage."""
+
+        if len(attachments) != len(temp_paths):
+            raise ValueError("Attachment count mismatch")
+
+        if not attachments:
+            return []
+
+        if (
+            not isinstance(msg_id, str)
+            or not msg_id
+            or os.path.basename(msg_id) != msg_id
+            or msg_id in (".", "..")
+        ):
+            raise ValueError("Invalid message ID")
+
+        os.makedirs(self.attachments_dir, exist_ok=True)
+
+        mail_dir = os.path.join(self.attachments_dir, msg_id)
+        os.makedirs(mail_dir, exist_ok=False)
+
+        saved_attachments = []
+
+        try:
+            for index, (attachment, temp_path) in enumerate(
+                zip(attachments, temp_paths)
+            ):
+                name = attachment["name"]
+
+                if (
+                    not isinstance(name, str)
+                    or not name
+                    or os.path.basename(name) != name
+                    or name in (".", "..")
+                    or "\x00" in name
+                ):
+                    raise ValueError("Invalid attachment name")
+
+                if not os.path.isfile(temp_path):
+                    raise FileNotFoundError(temp_path)
+
+                final_path = os.path.join(
+                    mail_dir,
+                    f"{index}_{name}"
+                )
+
+                os.replace(temp_path, final_path)
+
+                metadata = dict(attachment)
+                metadata["path"] = os.path.abspath(final_path)
+                saved_attachments.append(metadata)
+
+            return saved_attachments
+
+        except Exception:
+            shutil.rmtree(mail_dir, ignore_errors=True)
+            raise
+
+    def _remove_attachment_files(self, attachments):
+        """Remove only files belonging to this storage directory."""
+
+        root = os.path.realpath(self.attachments_dir)
+
+        for attachment in attachments:
+            path = attachment.get("path")
+
+            if not path:
+                continue
+
+            path = os.path.realpath(path)
+
+            try:
+                if os.path.commonpath([root, path]) != root:
+                    continue
+            except ValueError:
+                continue
+
+            if os.path.isfile(path):
+                os.remove(path)
+
+        for attachment in attachments:
+            path = attachment.get("path")
+
+            if not path:
+                continue
+
+            directory = os.path.dirname(os.path.realpath(path))
+
+            try:
+                if os.path.commonpath([root, directory]) == root:
+                    os.rmdir(directory)
+            except (ValueError, OSError):
+                pass
+
+    def delete_mail(self, username, msg_id):
+        conn = get_connection(self.db_path)
+
+        try:
+            row = conn.execute(
+                """
+                SELECT attachments_json
+                FROM mails
+                WHERE msg_id = ? AND owner = ?
+                """,
+                (msg_id, username)
+            ).fetchone()
+
+            if row is None:
+                return False
+
+            attachments = json.loads(row["attachments_json"])
+
+        finally:
+            conn.close()
+
+        deleted = delete_mail(self.db_path, username, msg_id)
+
+        if deleted:
+            self._remove_attachment_files(attachments)
+
+        return deleted
+
+    def update_mail_attachments(self, msg_id, owner, attachments):
+        """Save permanent attachment paths for an incomplete email."""
+        conn = get_connection(self.db_path)
+        try:
+            cursor = conn.execute(
+                """
+                UPDATE mails
+                SET attachments_json = ?
+                WHERE msg_id = ? AND owner = ? AND complete = 0
+                """,
+                (json.dumps(attachments), msg_id, owner)
+            )
+            conn.commit()
+            return cursor.rowcount > 0
+        finally:
+            conn.close()
+
+    def mark_complete(self, msg_id):
+        conn = get_connection(self.db_path)
+
+        try:
+            cursor = conn.execute(
+                """
+                UPDATE mails
+                SET complete = 1
+                WHERE msg_id = ?
+                """,
+                (msg_id,)
+            )
+            conn.commit()
+            return cursor.rowcount > 0
+        finally:
+            conn.close()
+
+    def discard_mail(self, msg_id):
+        conn = get_connection(self.db_path)
+
+        try:
+            row = conn.execute(
+                """
+                SELECT attachments_json
+                FROM mails
+                WHERE msg_id = ? AND complete = 0
+                """,
+                (msg_id,)
+            ).fetchone()
+
+            if row is None:
+                return False
+
+            attachments = json.loads(row["attachments_json"])
+
+            cursor = conn.execute(
+                """
+                DELETE FROM mails
+                WHERE msg_id = ? AND complete = 0
+                """,
+                (msg_id,)
+            )
+
+            deleted = cursor.rowcount > 0
+
+            if deleted:
+                conn.execute(
+                    "DELETE FROM delivered_ids WHERE msg_id = ?",
+                    (msg_id,)
+                )
+
+            conn.commit()
+
+        finally:
+            conn.close()
+
+        if deleted:
+            self._remove_attachment_files(attachments)
+
+        return deleted

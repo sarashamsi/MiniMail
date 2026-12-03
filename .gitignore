@@ -1,4 +1,4 @@
-﻿*.db
+*.db
 data/
 __pycache__/
 received/
@@ -6,3 +6,10 @@ tmp/
 .venv/
 *.pyc
 .env
+
+integration_data/
+handler_patch/
+minimail_relay_integration/
+relay_integration/
+*.zip
+persistence_test.json
