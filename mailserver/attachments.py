@@ -47,35 +47,47 @@ def _recv_exact_to_file(sock, target, size, digest):
 def receive_attachments(sock, infos, temp_dir):
     """Receive exactly the declared bytes; return (ok, reason, temp_paths)."""
     validate_infos(infos)
+
+    old_timeout = sock.gettimeout()
     paths = []
     hash_failed = False
+
     try:
+        sock.settimeout(10)
+
         os.makedirs(temp_dir, exist_ok=True)
+
         for info in infos:
             fd, path = tempfile.mkstemp(prefix="relay-", dir=temp_dir)
             paths.append(path)
             digest = hashlib.sha256()
-            try:
-                with os.fdopen(fd, "wb") as target:
-                    _recv_exact_to_file(sock, target, info["size"], digest)
-            except Exception:
-                # fdopen owns and closes fd once entered; if setup failed, close it.
-                raise
+
+            with os.fdopen(fd, "wb") as target:
+                _recv_exact_to_file(sock, target, info["size"], digest)
+
             if digest.hexdigest() != info["sha256"]:
                 hash_failed = True
+
         if hash_failed:
             _cleanup(paths)
             return False, "hash", []
+
         return True, "", paths
+
     except socket.timeout:
         _cleanup(paths)
         return False, "timeout", []
+
     except (ConnectionError, OSError):
         _cleanup(paths)
         return False, "closed", []
+
     except Exception:
         _cleanup(paths)
         raise
+
+    finally:
+        sock.settimeout(old_timeout)
 
 
 def send_attachments(sock, paths):
