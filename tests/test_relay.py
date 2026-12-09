@@ -76,7 +76,7 @@ class RelayAttachmentTests(unittest.TestCase):
         digest = hashlib.sha256(data).hexdigest() if digest is None else digest
         return {
             "type": "RELAY",
-            "msg_id": "msg-1",
+            "msg_id": "00000000-0000-4000-8000-000000000001",
             "from": "alice@a.test",
             "to": "bob@b.test",
             "subject": "test",
@@ -124,8 +124,8 @@ class RelayAttachmentTests(unittest.TestCase):
         first, second = self.run_handler(request, b"")
         self.assertEqual(first["code"], 202)
         self.assertEqual(second["code"], 250)
-        self.assertIn("msg-1", Context.store.completed)
-        self.assertEqual(os.path.getsize(Context.store.completed["msg-1"][0]), 0)
+        self.assertIn("00000000-0000-4000-8000-000000000001", Context.store.completed)
+        self.assertEqual(os.path.getsize(Context.store.completed["00000000-0000-4000-8000-000000000001"][0]), 0)
 
     def test_one_mib_file(self):
         data = b"x" * (1024 * 1024)
@@ -133,7 +133,7 @@ class RelayAttachmentTests(unittest.TestCase):
         first, second = self.run_handler(request, data)
         self.assertEqual(first["code"], 202)
         self.assertEqual(second["code"], 250)
-        path = Context.store.completed["msg-1"][0]
+        path = Context.store.completed["00000000-0000-4000-8000-000000000001"][0]
         self.assertEqual(os.path.getsize(path), 1024 * 1024)
         with open(path, "rb") as source:
             self.assertEqual(hashlib.sha256(source.read()).hexdigest(), request["attachments"][0]["sha256"])
@@ -144,7 +144,7 @@ class RelayAttachmentTests(unittest.TestCase):
         first, second = self.run_handler(request, data)
         self.assertEqual(first["code"], 202)
         self.assertEqual(second["code"], 451)
-        self.assertEqual(Context.store.discarded, ["msg-1"])
+        self.assertEqual(Context.store.discarded, ["00000000-0000-4000-8000-000000000001"])
         self.assertEqual(os.listdir(self.temp_dir), [])
 
     def test_declared_size_smaller_than_real_content_causes_hash_failure(self):
@@ -153,7 +153,7 @@ class RelayAttachmentTests(unittest.TestCase):
         first, second = self.run_handler(request, data)
         self.assertEqual(first["code"], 202)
         self.assertEqual(second["code"], 451)
-        self.assertEqual(Context.store.discarded, ["msg-1"])
+        self.assertEqual(Context.store.discarded, ["00000000-0000-4000-8000-000000000001"])
         self.assertEqual(os.listdir(self.temp_dir), [])
 
     def test_disconnect_mid_transfer_discards_and_closes_without_reply(self):
@@ -162,7 +162,7 @@ class RelayAttachmentTests(unittest.TestCase):
         first, second = self.run_handler(request, data, close_midway=True)
         self.assertEqual(first["code"], 202)
         self.assertIsNone(second)
-        self.assertEqual(Context.store.discarded, ["msg-1"])
+        self.assertEqual(Context.store.discarded, ["00000000-0000-4000-8000-000000000001"])
         self.assertEqual(os.listdir(self.temp_dir), [])
 
 
@@ -265,7 +265,7 @@ class RelayAttachmentTests(unittest.TestCase):
 
     def test_duplicate_returns_250_without_202(self):
         request = self.make_request(b"abc")
-        Context.store.saved["msg-1"] = {key: request[key] for key in (
+        Context.store.saved["00000000-0000-4000-8000-000000000001"] = {key: request[key] for key in (
             "msg_id", "from", "to", "subject", "body", "attachments"
         )}
         response_pair = self.run_handler(request, b"abc")
