@@ -1,9 +1,8 @@
 #!/bin/sh
 set -eu
 
-# Run all unittest-based tests currently present in tests/.
-# This automatically includes test_store_edge_cases.py after it is merged.
+# Run the unit tests first, then the DNS-specific tests, and finally
+# the end-to-end integration test with multiple MiniMail servers.
 python -m unittest discover -s tests -p 'test_*.py' -v
-
-# The DNS integration test is a standalone script, not a unittest.TestCase.
 python tests/test_nameserver.py
+python tests/live_integration.py
