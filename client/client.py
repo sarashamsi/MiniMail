@@ -81,6 +81,7 @@ class MiniMailClient:
     def __init__(self, host=DEFAULT_HOST, port=DEFAULT_PORT, timeout=30):
         self.sock = socket.create_connection((host, port), timeout=timeout)
         self.user = None
+        self.last_failed = None
 
     def _expect(self, command, success_codes=(200,)):
         reply = recv_message(self.sock)
@@ -105,9 +106,12 @@ class MiniMailClient:
     def list_mails(self):
         return self._request({"type": "LIST"})["messages"]
 
-    def send(self, to, subject, body, attach_paths=()):
+    def send(self, to, subject, body, attach_paths=(), msg_id=None):
+        attach_paths = list(attach_paths)
         infos = [file_info(p) for p in attach_paths]
-        msg_id = str(uuid.uuid4())
+        msg_id = msg_id or str(uuid.uuid4())
+        self.last_failed = {"to": to, "subject": subject, "body": body,
+                            "attach": attach_paths, "msg_id": msg_id}
         message = {
             "type": "SEND",
             "msg_id": msg_id,
@@ -120,16 +124,26 @@ class MiniMailClient:
 
         send_message(self.sock, message)
         if infos:
-            self._expect("SEND", success_codes=(202,))
-            for path in attach_paths:
-                with open(path, "rb") as f:
-                    while True:
-                        chunk = f.read(CHUNK)
-                        if not chunk:
-                            break
-                        self.sock.sendall(chunk)
-        self._expect("SEND")
+            reply = self._expect("SEND", success_codes=(200, 202))
+            if reply.get("code") == 202:
+                for path in attach_paths:
+                    with open(path, "rb") as f:
+                        while True:
+                            chunk = f.read(CHUNK)
+                            if not chunk:
+                                break
+                            self.sock.sendall(chunk)
+                self._expect("SEND")
+        else:
+            self._expect("SEND")
+        self.last_failed = None
         return msg_id
+
+    def retry_last(self):
+        if self.last_failed is None:
+            raise MiniMailError(0, "nothing to retry")
+        f = self.last_failed
+        return self.send(f["to"], f["subject"], f["body"], f["attach"], msg_id=f["msg_id"])
 
     def fetch(self, msg_id, download_dir=DEFAULT_DOWNLOAD_DIR):
         reply = self._request({"type": "FETCH", "msg_id": msg_id})
@@ -199,6 +213,7 @@ HELP = """Commands:
   list                  show your inbox
   fetch <n|msg_id>      read an email (n = number from the last list)
   delete <n|msg_id>     delete an email
+  retry                 resend the last failed email with the same msg_id
   quit                  leave
 """
 
@@ -236,6 +251,8 @@ def run_shell(client, download_dir):
                 files = input("attachments (paths separated by spaces, empty for none): ").split()
                 msg_id = client.send(to, subject, body, files)
                 print("sent (id %s)" % msg_id)
+            elif cmd == "retry":
+                print("sent (id %s)" % client.retry_last())
             elif cmd == "list":
                 msgs = client.list_mails()
                 ids[:] = [m["msg_id"] for m in msgs]
@@ -251,11 +268,19 @@ def run_shell(client, download_dir):
                 print(HELP)
         except MiniMailError as exc:
             print("error %s" % exc)
+            if client.last_failed and cmd in ("send", "retry"):
+                print("(type 'retry' to resend with the same id %s)" % client.last_failed["msg_id"])
         except FileNotFoundError as exc:
             print("file not found: %s" % exc.filename)
         except (ConnectionError, OSError, ValueError) as exc:
             print("connection problem: %s" % exc)
             break
+
+
+def _retry_hint(client):
+    if client.last_failed:
+        print("to retry without creating a duplicate, add: --msg-id %s"
+              % client.last_failed["msg_id"], file=sys.stderr)
 
 
 def get_password(args):
@@ -284,6 +309,7 @@ def main(argv=None):
     p.add_argument("--subject", default="")
     p.add_argument("--body", default="")
     p.add_argument("--attach", action="append", default=[], metavar="FILE")
+    p.add_argument("--msg-id", help="reuse the id of an earlier failed send (safe retry)")
 
     for name in ("fetch", "delete"):
         p = sub.add_parser(name, help="%s an email" % name)
@@ -314,7 +340,8 @@ def main(argv=None):
         if command == "list":
             print_list(client.list_mails())
         elif command == "send":
-            print("sent (id %s)" % client.send(args.to, args.subject, args.body, args.attach))
+            print("sent (id %s)" % client.send(args.to, args.subject, args.body,
+                                           args.attach, msg_id=args.msg_id))
         elif command == "fetch":
             print_mail(*client.fetch(args.msg_id, args.download_dir))
         elif command == "delete":
@@ -323,12 +350,14 @@ def main(argv=None):
         return 0
     except MiniMailError as exc:
         print("error %s" % exc, file=sys.stderr)
+        _retry_hint(client)
         return 1
     except FileNotFoundError as exc:
         print("file not found: %s" % exc.filename, file=sys.stderr)
         return 1
     except (ConnectionError, OSError, ValueError) as exc:
         print("connection problem: %s" % exc, file=sys.stderr)
+        _retry_hint(client)
         return 2
     finally:
         client.quit()
