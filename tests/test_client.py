@@ -1,4 +1,7 @@
+import contextlib
+import csv
 import hashlib
+import io
 import os
 import socket
 import subprocess
@@ -9,8 +12,10 @@ import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(ROOT, "client"))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-from client import MiniMailClient, MiniMailError, send_message, recv_message
+import measure_transfer
+from client import MiniMailClient, MiniMailError, main as client_main, recv_message, send_message
 
 
 def free_port():
@@ -152,6 +157,77 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(recv_message(s)["code"], 400)
         s.close()
         self.account("after_bad")
+
+
+    def make_file(self, name, data):
+        path = os.path.join(self.tmp.name, name)
+        with open(path, "wb") as f:
+            f.write(data)
+        return path
+
+    def test_retry_after_failure_reuses_msg_id_and_never_duplicates(self):
+        import client as client_module
+        alice, bob = self.account("alice5"), self.account("bob5")
+        path = self.make_file("r.bin", os.urandom(5000))
+        real = client_module.file_info
+        client_module.file_info = lambda p: dict(real(p), sha256="0" * 64)
+        try:
+            with self.assertRaises(MiniMailError):
+                alice.send("bob5@a.test", "retry", "body", [path])
+        finally:
+            client_module.file_info = real
+        failed_id = alice.last_failed["msg_id"]
+        self.assertEqual(bob.list_mails(), [])
+
+        self.assertEqual(alice.retry_last(), failed_id)
+        self.assertIsNone(alice.last_failed)
+        self.assertEqual([m["msg_id"] for m in bob.list_mails()], [failed_id])
+
+        alice.send("bob5@a.test", "retry", "body", [path], msg_id=failed_id)
+        self.assertEqual(len(bob.list_mails()), 1)
+
+    def test_same_msg_id_with_different_content_is_conflict(self):
+        alice, bob = self.account("alice6"), self.account("bob6")
+        msg_id = alice.send("bob6@a.test", "one", "first")
+        with self.assertRaises(MiniMailError) as cm:
+            alice.send("bob6@a.test", "two", "different", msg_id=msg_id)
+        self.assertEqual(cm.exception.code, 409)
+        self.assertEqual(len(bob.list_mails()), 1)
+
+    def test_retry_without_failed_send(self):
+        alice = self.account("alice7")
+        with self.assertRaises(MiniMailError):
+            alice.retry_last()
+
+    def test_cli_send_with_msg_id_twice_delivers_once(self):
+        self.account("bob8")
+        self.account("alice8")
+        base = ["--host", "127.0.0.1", "--port", str(self.port), "send", "--user", "alice8",
+                "--password", "pw-alice8", "--to", "bob8@a.test", "--subject", "s",
+                "--body", "b", "--msg-id", "11111111-2222-4333-8444-555555555555"]
+        for _ in range(2):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(client_main(base), 0)
+        bob = MiniMailClient("127.0.0.1", self.port)
+        self.addCleanup(bob.quit)
+        bob.login("bob8", "pw-bob8")
+        self.assertEqual(len(bob.list_mails()), 1)
+
+    def test_measure_transfer_records_success_and_failure(self):
+        self.account("bob9")
+        out = os.path.join(self.tmp.name, "results", "results.csv")
+        common = ["--out", out, "--scenario", "unit", "--size", "20000", "--sender", "alice9",
+                  "--sender-password", "pw", "--to", "bob9@a.test", "--receiver", "bob9",
+                  "--receiver-password", "pw-bob9", "--recv-port", str(self.port)]
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(measure_transfer.main(common + ["--send-port", str(self.port)]), 0)
+            self.assertEqual(measure_transfer.main(common + ["--send-port", str(free_port())]), 1)
+        with open(out, newline="") as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(len(rows), 2)
+        self.assertEqual((rows[0]["result"], rows[0]["sha256_match"], rows[0]["file_bytes"]),
+                         ("success", "yes", "20000"))
+        self.assertTrue(rows[1]["result"].startswith("fail"))
 
 
 if __name__ == "__main__":
