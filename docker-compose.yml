@@ -72,12 +72,35 @@ services:
     environment:
       DOMAIN: c.test
       NAME_SERVER: 10.0.0.10
-      ACCOUNTS: ${REFERENCE_ACCOUNTS:-}
+      ACCOUNTS: "carol:carol-pass,dave:dave-pass"
     expose:
       - "2525"
     networks:
       minimail_net:
         ipv4_address: 10.0.0.4
+
+  # Not started by `docker compose up`; run it on demand:
+  #   docker compose run --rm client --host mail-a register --user alice --password pw
+  #   docker compose run --rm --entrypoint python client /app/tools/measure_transfer.py \
+  #       --scenario normal --out /results/results.csv --send-host mail-a --sender alice \
+  #       --to bob@b.test --recv-host mail-b --receiver bob
+  client:
+    profiles: ["tools"]
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    container_name: minimail-client
+    depends_on:
+      - mail-a
+      - mail-b
+    environment:
+      MINIMAIL_HOST: mail-a
+      MINIMAIL_PORT: "2525"
+    volumes:
+      - ./results:/results
+    networks:
+      minimail_net:
+        ipv4_address: 10.0.0.5
 
 networks:
   minimail_net:
