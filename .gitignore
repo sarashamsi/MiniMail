@@ -13,3 +13,4 @@ minimail_relay_integration/
 relay_integration/
 *.zip
 persistence_test.json
+*.tar.gz
