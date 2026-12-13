@@ -50,7 +50,7 @@ def init_db(db_path):
             );
         """)
 
-                # Remove incomplete emails left by a previous server crash.
+        # Remove incomplete emails left by a previous server crash.
         conn.execute("""
             DELETE FROM delivered_ids
             WHERE msg_id IN (
@@ -70,8 +70,6 @@ def init_db(db_path):
             DELETE FROM mails
             WHERE complete = 0
         """)
-
-        conn.commit()
 
         conn.commit()
 
