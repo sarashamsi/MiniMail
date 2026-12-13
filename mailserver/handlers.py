@@ -5,23 +5,29 @@ import uuid
 import socket
 import hashlib
 import tempfile
+import logging
 
 import attachments
 import context
 import relay
 from protocol import send_message
 
+log = logging.getLogger("mailserver")
+
 
 def respond(conn, response):
     send_message(conn, response)
 
 
-def error(conn, command, code, message):
-    respond(conn, {
+def error(conn, command, code, message, msg_id=None):
+    response = {
         "type": command,
         "code": code,
         "message": message
-    })
+    }
+    if isinstance(msg_id, str) and msg_id:
+        response["msg_id"] = msg_id
+    respond(conn, response)
 
 
 def valid_string(value, allow_empty=False):
@@ -92,8 +98,11 @@ def handle_register(conn, state, msg):
         return
 
     if not context.store.create_user(username, password):
+        log.warning("REGISTER failed: username already exists user=%s", username)
         error(conn, "REGISTER", 409, "Username already exists")
         return
+
+    log.info("REGISTER ok user=%s", username)
 
     respond(conn, {"type": "REGISTER", "code": 200})
 
@@ -111,10 +120,12 @@ def handle_login(conn, state, msg):
         return
 
     if not context.store.check_login(username, password):
+        log.warning("LOGIN failed: bad credentials user=%s", username)
         error(conn, "LOGIN", 401, "Invalid username or password")
         return
 
     state["user"] = username
+    log.info("LOGIN ok user=%s", username)
     respond(conn, {"type": "LOGIN", "code": 200})
 
 
@@ -148,8 +159,10 @@ def _send_external_mail(conn, mail, recipient_domain, attachment_infos):
             ok, reason, temp_paths = attachments.receive_attachments(
                 conn, attachment_infos, context.TEMP_DIR
             )
-        except Exception:
+        except Exception as exc:
             _remove_temp_paths(temp_paths)
+            log.error("SEND msg_id=%s external attachment receive error: %s",
+                      mail["msg_id"], exc)
             return False
         finally:
             try:
@@ -159,8 +172,10 @@ def _send_external_mail(conn, mail, recipient_domain, attachment_infos):
 
         if not ok:
             _remove_temp_paths(temp_paths)
+            log.error("SEND msg_id=%s sender=%s external attachment transfer failed reason=%s",
+                      mail["msg_id"], mail["from"], reason)
             if reason == "hash":
-                error(conn, "SEND", 451, "Attachment hash mismatch")
+                error(conn, "SEND", 451, "Attachment hash mismatch", msg_id=mail["msg_id"])
                 return None
             return False
 
@@ -172,13 +187,17 @@ def _send_external_mail(conn, mail, recipient_domain, attachment_infos):
         _remove_temp_paths(temp_paths)
 
     if code == 250:
+        log.info("SEND msg_id=%s from=%s to=%s relayed to %s ok",
+                 mail["msg_id"], mail["from"], mail["to"], recipient_domain)
         respond(conn, {
             "type": "SEND",
             "code": 200,
             "msg_id": mail["msg_id"]
         })
     else:
-        error(conn, "SEND", code, reason or "External delivery failed")
+        log.error("SEND msg_id=%s from=%s to=%s relay failed code=%s reason=%s",
+                  mail["msg_id"], mail["from"], mail["to"], code, reason)
+        error(conn, "SEND", code, reason or "External delivery failed", msg_id=mail["msg_id"])
 
     return None
 
@@ -200,24 +219,24 @@ def handle_send(conn, state, msg):
         or not isinstance(body, str)
         or not valid_attachments(attachment_infos)
     ):
-        error(conn, "SEND", 400, "Invalid email fields")
+        error(conn, "SEND", 400, "Invalid email fields", msg_id=msg_id)
         return
 
     try:
         uuid.UUID(msg_id)
         attachments.validate_infos(attachment_infos)
     except (ValueError, AttributeError) as exc:
-        error(conn, "SEND", 400, "Invalid message or attachment metadata: {}".format(exc))
+        error(conn, "SEND", 400, "Invalid message or attachment metadata: {}".format(exc), msg_id=msg_id)
         return
 
     if recipient.count("@") != 1:
-        error(conn, "SEND", 400, "Invalid recipient address")
+        error(conn, "SEND", 400, "Invalid recipient address", msg_id=msg_id)
         return
 
     recipient_user, recipient_domain = recipient.rsplit("@", 1)
 
     if not recipient_user or not recipient_domain:
-        error(conn, "SEND", 400, "Invalid recipient address")
+        error(conn, "SEND", 400, "Invalid recipient address", msg_id=msg_id)
         return
 
     mail = {
@@ -235,7 +254,7 @@ def handle_send(conn, state, msg):
         )
 
     if not context.store.user_exists(recipient_user):
-        error(conn, "SEND", 550, "Recipient does not exist")
+        error(conn, "SEND", 550, "Recipient does not exist", msg_id=msg_id)
         return
 
     result = context.store.save_mail(
@@ -244,7 +263,8 @@ def handle_send(conn, state, msg):
     )
 
     if result == "conflict":
-        error(conn, "SEND", 409, "Message ID conflict")
+        log.warning("SEND msg_id=%s rejected: id conflict", msg_id)
+        error(conn, "SEND", 409, "Message ID conflict", msg_id=msg_id)
         return
 
     if result == "duplicate":
@@ -256,10 +276,11 @@ def handle_send(conn, state, msg):
         return
 
     if result != "ok":
-        error(conn, "SEND", 451, "Storage error")
+        error(conn, "SEND", 451, "Storage error", msg_id=msg_id)
         return
 
     if not attachment_infos:
+        log.info("SEND msg_id=%s from=%s to=%s stored", msg_id, mail["from"], recipient)
         respond(conn, {
             "type": "SEND",
             "code": 200,
@@ -312,9 +333,11 @@ def handle_send(conn, state, msg):
             if digest.hexdigest() != attachment["sha256"]:
                 hash_error = True
 
-    except (socket.timeout, ConnectionError, OSError):
+    except (socket.timeout, ConnectionError, OSError) as exc:
         _remove_temp_paths(temp_paths)
         context.store.discard_mail(msg_id)
+        log.error("SEND msg_id=%s attachment transfer failed (%s: %s); temp files removed",
+                  msg_id, type(exc).__name__, exc)
         return False
 
     finally:
@@ -324,9 +347,10 @@ def handle_send(conn, state, msg):
             pass
 
     if hash_error:
+        log.error("SEND msg_id=%s attachment sha256 mismatch; temp files removed", msg_id)
         _remove_temp_paths(temp_paths)
         context.store.discard_mail(msg_id)
-        error(conn, "SEND", 451, "Attachment hash mismatch")
+        error(conn, "SEND", 451, "Attachment hash mismatch", msg_id=msg_id)
         return
 
     saved_attachments = []
@@ -355,9 +379,12 @@ def handle_send(conn, state, msg):
                 os.remove(path)
 
         context.store.discard_mail(msg_id)
-        error(conn, "SEND", 451, "Attachment storage failed")
+        log.exception("SEND msg_id=%s attachment storage failed", msg_id)
+        error(conn, "SEND", 451, "Attachment storage failed", msg_id=msg_id)
         return
 
+    log.info("SEND msg_id=%s from=%s to=%s stored with %d attachment(s)",
+             msg_id, mail["from"], recipient, len(attachment_infos))
     respond(conn, {
         "type": "SEND",
         "code": 200,
@@ -420,6 +447,7 @@ def handle_fetch(conn, state, msg):
 
     context.store.mark_read(state["user"], msg_id)
     mail["read"] = True
+    log.info("FETCH user=%s msg_id=%s attachments=%d", state["user"], msg_id, len(attachments))
 
     # Never expose internal filesystem paths to the client.
     mail["attachments"] = [
@@ -448,7 +476,9 @@ def handle_fetch(conn, state, msg):
 
                 conn.sendall(chunk)
 
-    except (ConnectionError, OSError):
+    except (ConnectionError, OSError) as exc:
+        log.error("FETCH user=%s msg_id=%s transfer to client failed: %s",
+                  state["user"], msg_id, exc)
         return False
 
     finally:
@@ -471,6 +501,7 @@ def handle_delete(conn, state, msg):
         error(conn, "DELETE", 404, "Email not found")
         return
 
+    log.info("DELETE user=%s msg_id=%s", state["user"], msg_id)
     respond(conn, {"type": "DELETE", "code": 200})
 
 
