@@ -147,18 +147,24 @@ class ResolverTests(unittest.TestCase):
         print("PASS: cache hit and TTL expiration")
 
     def test_timeout_is_451(self):
-        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-        probe.close()
-        os.environ["NAME_SERVER"] = "127.0.0.1"
-        os.environ["NAME_SERVER_PORT"] = str(port)
-        start = time.monotonic()
-        with self.assertRaises(resolver.ResolveError) as caught:
-            resolver.resolve("offline.test")
-        self.assertEqual(caught.exception.code, 451)
-        self.assertGreaterEqual(time.monotonic() - start, 3.8)
-        print("PASS: unavailable name server returns 451")
+        # The server receives DNS queries but deliberately sends no response.
+        server = FakeNameServer({}, drop_first=100)
+        try:
+            self.use_server(server)
+            start = time.monotonic()
+
+            with self.assertRaises(resolver.ResolveError) as caught:
+                resolver.resolve("offline.test")
+
+            elapsed = time.monotonic() - start
+
+            self.assertEqual(caught.exception.code, 451)
+            self.assertGreaterEqual(elapsed, 3.8)
+            self.assertGreaterEqual(server.received, 4)
+        finally:
+            server.close()
+
+        print("PASS: unresponsive name server returns 451")
 
     def test_nxdomain_is_550(self):
         server = FakeNameServer({("missing.test", resolver.TYPE_MX): None})
