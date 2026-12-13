@@ -22,4 +22,13 @@ os.makedirs(TEMP_DIR, exist_ok=True)
 os.makedirs(ATTACHMENTS_DIR, exist_ok=True)
 
 
+# Remove temporary upload files left behind by a previous crash.
+for _name in os.listdir(TEMP_DIR):
+    if _name.startswith(("upload_", "relay-")):
+        try:
+            os.remove(os.path.join(TEMP_DIR, _name))
+        except OSError:
+            pass
+
+
 store = Store(DB_PATH, ATTACHMENTS_DIR)
