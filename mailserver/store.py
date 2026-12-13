@@ -181,6 +181,24 @@ def calculate_fingerprint(mail):
     ).hexdigest()
 
 
+def _existing_result(conn, msg_id, existing, fingerprint):
+    """Result for a msg_id that is already recorded.
+
+    Different content -> "conflict". Same content -> "duplicate", except while
+    the first transfer is still in progress (complete = 0): that is "conflict",
+    so a second sender is never told "delivered" for an email that may still fail.
+    """
+    if existing["fingerprint"] != fingerprint:
+        return "conflict"
+
+    in_progress = conn.execute(
+        "SELECT 1 FROM mails WHERE msg_id = ? AND complete = 0",
+        (msg_id,)
+    ).fetchone()
+
+    return "conflict" if in_progress is not None else "duplicate"
+
+
 def save_mail(db_path, mail, complete=True):
     """Save an email and prevent duplicate delivery."""
     msg_id = mail["msg_id"]
@@ -195,9 +213,7 @@ def save_mail(db_path, mail, complete=True):
         ).fetchone()
 
         if existing is not None:
-            if existing["fingerprint"] == fingerprint:
-                return "duplicate"
-            return "conflict"
+            return _existing_result(conn, msg_id, existing, fingerprint)
 
         owner = mail["to"].split("@")[0]
 
@@ -242,8 +258,8 @@ def save_mail(db_path, mail, complete=True):
             (msg_id,)
         ).fetchone()
 
-        if existing is not None and existing["fingerprint"] == fingerprint:
-            return "duplicate"
+        if existing is not None:
+            return _existing_result(conn, msg_id, existing, fingerprint)
 
         return "conflict"
 
@@ -468,6 +484,10 @@ class Store:
         os.makedirs(self.attachments_dir, exist_ok=True)
 
         mail_dir = os.path.join(self.attachments_dir, msg_id)
+
+        # A crash after a previous attempt can leave a stale folder for this
+        # (never completed) message ID; remove it so the resend can succeed.
+        shutil.rmtree(mail_dir, ignore_errors=True)
         os.makedirs(mail_dir, exist_ok=False)
 
         saved_attachments = []
