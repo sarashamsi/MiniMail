@@ -2,12 +2,15 @@ import os
 import re
 import socket
 import uuid
+import logging
 
 import attachments
 import context
 import protocol
 import resolver
 
+
+log = logging.getLogger("mailserver")
 
 RELAY_PORT = 2525
 RELAY_TIMEOUT = 10
@@ -335,7 +338,7 @@ def handle_relay(conn, state, msg):
             context.store.discard_mail(msg_id)
         except Exception:
             pass
-        print("RELAY attachment receive failed msg_id={}: {}".format(msg_id, exc))
+        log.error("RELAY attachment receive failed msg_id={}: {}".format(msg_id, exc))
         return False
 
     if ok:
@@ -378,12 +381,12 @@ def handle_relay(conn, state, msg):
     try:
         context.store.discard_mail(msg_id)
     except Exception as exc:
-        print("RELAY discard failed msg_id={}: {}".format(msg_id, exc))
+        log.error("RELAY discard failed msg_id={}: {}".format(msg_id, exc))
 
     behavior = ATTACHMENT_REASON_BEHAVIOR.get(reason, "close_without_reply")
     if behavior == "reply_451_keep_open":
         _send_relay_response(conn, 451, msg_id=msg_id, reason="attachment hash mismatch")
         return None
 
-    print("RELAY attachment {} msg_id={}".format(reason or "failure", msg_id))
+    log.error("RELAY attachment {} msg_id={}".format(reason or "failure", msg_id))
     return False
