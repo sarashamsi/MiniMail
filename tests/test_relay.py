@@ -106,7 +106,10 @@ class RelayAttachmentTests(unittest.TestCase):
                     client_sock.sendall(payload[:max(1, len(payload) // 2)])
                 client_sock.close()
             else:
-                client_sock.sendall(payload or b"")
+                try:
+                    client_sock.sendall(payload or b"")
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
         second = None
         if not close_midway:
             try:
