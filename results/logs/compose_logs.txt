@@ -1,0 +1,126 @@
+minimail-nameserver  | DNS server listening on 0.0.0.0:53
+minimail-nameserver  | DNS query name=b.test type=MX answers=1 rcode=0
+minimail-mail-b      | 2026-12-14 10:49:38,814 [INFO] MiniMail server listening on 0.0.0.0:2525
+minimail-mail-b      | 2026-12-14 10:51:41,997 [INFO] Client connected: ('10.0.0.5', 55910)
+minimail-mail-b      | 2026-12-14 10:51:41,998 [INFO] Received command from ('10.0.0.5', 55910): REGISTER
+minimail-mail-b      | 2026-12-14 10:51:42,082 [INFO] REGISTER ok user=bob
+minimail-mail-b      | 2026-12-14 10:51:42,083 [INFO] Received command from ('10.0.0.5', 55910): QUIT
+minimail-mail-b      | 2026-12-14 10:51:42,084 [INFO] Client disconnected: ('10.0.0.5', 55910)
+minimail-reference   | 2026-12-14 10:49:38,687 [c.test] INFO created account carol@c.test
+minimail-reference   | 2026-12-14 10:49:38,766 [c.test] INFO created account dave@c.test
+minimail-reference   | 2026-12-14 10:49:38,766 [c.test] INFO reference server for c.test listening on 0.0.0.0:2525 (TCP), name server 10.0.0.10:53
+minimail-reference   | 2026-12-14 10:58:36,077 [c.test] INFO 10.0.0.2:37360 connected
+minimail-reference   | 2026-12-14 10:58:36,079 [c.test] INFO 10.0.0.2:37360 [server a.test] HELLO -> 200
+minimail-reference   | 2026-12-14 10:58:36,081 [c.test] INFO 10.0.0.2:37360 [server a.test] RELAY -> 202
+minimail-reference   | 2026-12-14 10:58:36,088 [c.test] INFO 10.0.0.2:37360 RELAY a920ca1d-4896-48e7-814f-a31b8b028a9d: received 1 attachment(s), 1048576 bytes, hashes OK
+minimail-nameserver  | DNS query name=mail.b.test type=A answers=1 rcode=0
+minimail-nameserver  | DNS query name=c.test type=MX answers=1 rcode=0
+minimail-mail-b      | 2026-12-14 10:52:07,330 [INFO] Client connected: ('10.0.0.2', 39394)
+minimail-mail-b      | 2026-12-14 10:52:07,331 [INFO] Received command from ('10.0.0.2', 39394): HELLO
+minimail-mail-b      | 2026-12-14 10:52:07,333 [INFO] Received command from ('10.0.0.2', 39394): RELAY
+minimail-mail-b      | 2026-12-14 10:52:07,359 [WARNING] Invalid or closed connection: ('10.0.0.2', 39394)
+minimail-mail-b      | 2026-12-14 10:52:07,359 [INFO] Client disconnected: ('10.0.0.2', 39394)
+minimail-mail-b      | 2026-12-14 10:52:33,004 [INFO] Client connected: ('10.0.0.5', 52338)
+minimail-mail-b      | 2026-12-14 10:52:33,005 [INFO] Received command from ('10.0.0.5', 52338): LOGIN
+minimail-mail-b      | 2026-12-14 10:52:33,097 [INFO] LOGIN ok user=bob
+minimail-mail-b      | 2026-12-14 10:52:33,098 [INFO] Received command from ('10.0.0.5', 52338): LIST
+minimail-mail-b      | 2026-12-14 10:52:33,099 [INFO] Received command from ('10.0.0.5', 52338): QUIT
+minimail-mail-a      | 2026-12-14 10:49:39,006 [INFO] MiniMail server listening on 0.0.0.0:2525
+minimail-mail-a      | 2026-12-14 10:51:32,795 [INFO] Client connected: ('10.0.0.5', 43252)
+minimail-mail-a      | 2026-12-14 10:51:32,796 [INFO] Received command from ('10.0.0.5', 43252): REGISTER
+minimail-mail-a      | 2026-12-14 10:51:32,876 [INFO] REGISTER ok user=alice
+minimail-mail-a      | 2026-12-14 10:51:32,877 [INFO] Received command from ('10.0.0.5', 43252): QUIT
+minimail-mail-a      | 2026-12-14 10:51:32,877 [INFO] Client disconnected: ('10.0.0.5', 43252)
+minimail-mail-a      | 2026-12-14 10:52:07,076 [INFO] Client connected: ('10.0.0.5', 46052)
+minimail-mail-a      | 2026-12-14 10:52:07,076 [INFO] Received command from ('10.0.0.5', 46052): LOGIN
+minimail-mail-a      | 2026-12-14 10:52:07,255 [INFO] LOGIN ok user=alice
+minimail-mail-a      | 2026-12-14 10:52:07,273 [INFO] Received command from ('10.0.0.5', 46052): SEND
+minimail-mail-a      | DNS query name=b.test type=15
+minimail-mail-a      | DNS query name=mail.b.test type=1
+minimail-mail-a      | 2026-12-14 10:52:07,359 [INFO] SEND msg_id=448361a4-c7ea-4220-9d75-b51822fed068 from=alice@a.test to=bob@b.test relayed to b.test ok
+minimail-mail-a      | 2026-12-14 10:52:07,360 [INFO] Received command from ('10.0.0.5', 46052): QUIT
+minimail-mail-a      | 2026-12-14 10:52:07,361 [INFO] Client disconnected: ('10.0.0.5', 46052)
+minimail-mail-a      | 2026-12-14 10:58:35,973 [INFO] Client connected: ('10.0.0.5', 55816)
+minimail-mail-a      | 2026-12-14 10:58:35,975 [INFO] Received command from ('10.0.0.5', 55816): LOGIN
+minimail-mail-a      | 2026-12-14 10:58:36,053 [INFO] LOGIN ok user=alice
+minimail-mail-a      | 2026-12-14 10:58:36,061 [INFO] Received command from ('10.0.0.5', 55816): SEND
+minimail-mail-a      | DNS query name=c.test type=15
+minimail-mail-a      | DNS query name=mail.c.test type=1
+minimail-nameserver  | DNS query name=mail.c.test type=A answers=1 rcode=0
+minimail-mail-b      | 2026-12-14 10:52:33,099 [INFO] Client disconnected: ('10.0.0.5', 52338)
+minimail-mail-b      | 2026-12-14 10:55:04,917 [INFO] Client connected: ('10.0.0.5', 57190)
+minimail-mail-b      | 2026-12-14 10:55:04,918 [INFO] Received command from ('10.0.0.5', 57190): LOGIN
+minimail-mail-b      | 2026-12-14 10:55:04,988 [INFO] LOGIN ok user=bob
+minimail-mail-b      | 2026-12-14 10:55:04,989 [INFO] Received command from ('10.0.0.5', 57190): LIST
+minimail-mail-a      | 2026-12-14 10:58:36,094 [INFO] SEND msg_id=a920ca1d-4896-48e7-814f-a31b8b028a9d from=alice@a.test to=carol@c.test relayed to c.test ok
+minimail-mail-a      | 2026-12-14 10:58:36,096 [INFO] Received command from ('10.0.0.5', 55816): QUIT
+minimail-mail-b      | 2026-12-14 10:55:04,991 [INFO] Received command from ('10.0.0.5', 57190): QUIT
+minimail-mail-b      | 2026-12-14 10:55:04,991 [INFO] Client disconnected: ('10.0.0.5', 57190)
+minimail-mail-b      | 2026-12-14 10:56:05,331 [INFO] Client connected: ('10.0.0.5', 47280)
+minimail-mail-b      | 2026-12-14 10:56:05,332 [INFO] Received command from ('10.0.0.5', 47280): LOGIN
+minimail-reference   | 2026-12-14 10:58:36,093 [c.test] INFO 10.0.0.2:37360 [server a.test] RELAY -> 250
+minimail-reference   | 2026-12-14 10:58:36,094 [c.test] INFO 10.0.0.2:37360 closing: client closed the connection
+minimail-reference   | 2026-12-14 10:58:36,094 [c.test] INFO 10.0.0.2:37360 disconnected
+minimail-reference   | 2026-12-14 10:58:46,486 [c.test] INFO 10.0.0.5:53502 connected
+minimail-reference   | 2026-12-14 10:58:46,554 [c.test] INFO 10.0.0.5:53502 [carol@c.test] LOGIN -> 200
+minimail-reference   | 2026-12-14 10:58:46,555 [c.test] INFO 10.0.0.5:53502 [carol@c.test] LIST -> 200
+minimail-nameserver  | DNS query name=a.test type=MX answers=1 rcode=0
+minimail-nameserver  | DNS query name=mail.a.test type=A answers=1 rcode=0
+minimail-nameserver  | DNS query name=c.test type=MX answers=1 rcode=0
+minimail-mail-a      | 2026-12-14 10:58:36,096 [INFO] Client disconnected: ('10.0.0.5', 55816)
+minimail-nameserver  | DNS query name=mail.c.test type=A answers=1 rcode=0
+minimail-reference   | 2026-12-14 10:58:46,556 [c.test] INFO 10.0.0.5:53502 [carol@c.test] QUIT -> 200
+minimail-reference   | 2026-12-14 10:58:46,556 [c.test] INFO 10.0.0.5:53502 disconnected
+minimail-reference   | 2026-12-14 11:00:26,012 [c.test] INFO 10.0.0.5:58656 connected
+minimail-reference   | 2026-12-14 11:00:26,082 [c.test] INFO 10.0.0.5:58656 [carol@c.test] LOGIN -> 200
+minimail-mail-a      | 2026-12-14 11:00:26,120 [INFO] Client connected: ('10.0.0.4', 45660)
+minimail-mail-a      | 2026-12-14 11:00:26,120 [INFO] Received command from ('10.0.0.4', 45660): HELLO
+minimail-mail-a      | 2026-12-14 11:00:26,121 [INFO] Received command from ('10.0.0.4', 45660): RELAY
+minimail-mail-a      | 2026-12-14 11:00:26,140 [INFO] Received command from ('10.0.0.4', 45660): QUIT
+minimail-mail-b      | 2026-12-14 10:56:05,400 [INFO] LOGIN ok user=bob
+minimail-mail-b      | 2026-12-14 10:56:05,401 [INFO] Received command from ('10.0.0.5', 47280): FETCH
+minimail-mail-a      | 2026-12-14 11:00:26,141 [INFO] Client disconnected: ('10.0.0.4', 45660)
+minimail-mail-a      | 2026-12-14 11:00:27,699 [INFO] Client connected: ('10.0.0.5', 49282)
+minimail-mail-a      | 2026-12-14 11:00:27,700 [INFO] Received command from ('10.0.0.5', 49282): LOGIN
+minimail-mail-a      | 2026-12-14 11:00:27,768 [INFO] LOGIN ok user=alice
+minimail-mail-a      | 2026-12-14 11:00:27,769 [INFO] Received command from ('10.0.0.5', 49282): LIST
+minimail-mail-a      | 2026-12-14 11:00:27,770 [INFO] Received command from ('10.0.0.5', 49282): QUIT
+minimail-mail-a      | 2026-12-14 11:00:27,770 [INFO] Client disconnected: ('10.0.0.5', 49282)
+minimail-reference   | 2026-12-14 11:00:26,089 [c.test] INFO 10.0.0.5:58656 [carol@c.test] SEND -> 202
+minimail-reference   | 2026-12-14 11:00:26,096 [c.test] INFO 10.0.0.5:58656 SEND cc08946f-2201-4754-a81f-6a447123b327: received 1 attachment(s), 1048576 bytes, hashes OK
+minimail-reference   | 2026-12-14 11:00:26,097 [c.test] INFO query a.test MX -> rcode 0, 1 answer(s) (attempt 1)
+minimail-reference   | 2026-12-14 11:00:26,098 [c.test] INFO query mail.a.test A -> rcode 0, 1 answer(s) (attempt 1)
+minimail-reference   | 2026-12-14 11:00:26,098 [c.test] INFO relaying cc08946f-2201-4754-a81f-6a447123b327 to mail.a.test (10.0.0.2:2525)
+minimail-reference   | 2026-12-14 11:00:26,140 [c.test] INFO relay of cc08946f-2201-4754-a81f-6a447123b327 accepted by mail.a.test
+minimail-reference   | 2026-12-14 11:00:26,141 [c.test] INFO 10.0.0.5:58656 [carol@c.test] SEND -> 200
+minimail-reference   | 2026-12-14 11:00:26,142 [c.test] INFO 10.0.0.5:58656 [carol@c.test] QUIT -> 200
+minimail-mail-a      | 2026-12-14 11:02:58,425 [INFO] Client connected: ('10.0.0.5', 46532)
+minimail-mail-a      | 2026-12-14 11:02:58,426 [INFO] Received command from ('10.0.0.5', 46532): LOGIN
+minimail-mail-a      | 2026-12-14 11:02:58,500 [INFO] LOGIN ok user=alice
+minimail-mail-a      | 2026-12-14 11:02:58,500 [INFO] Received command from ('10.0.0.5', 46532): FETCH
+minimail-mail-b      | 2026-12-14 10:56:05,406 [INFO] FETCH user=bob msg_id=448361a4-c7ea-4220-9d75-b51822fed068 attachments=1
+minimail-mail-b      | 2026-12-14 10:56:05,418 [INFO] Received command from ('10.0.0.5', 47280): QUIT
+minimail-mail-b      | 2026-12-14 10:56:05,419 [INFO] Client disconnected: ('10.0.0.5', 47280)
+minimail-mail-b      | 2026-12-14 11:03:22,621 [INFO] Client connected: ('10.0.0.5', 46134)
+minimail-mail-b      | 2026-12-14 11:03:22,621 [INFO] Received command from ('10.0.0.5', 46134): LOGIN
+minimail-mail-b      | 2026-12-14 11:03:22,690 [INFO] LOGIN ok user=bob
+minimail-mail-b      | 2026-12-14 11:03:22,690 [INFO] Received command from ('10.0.0.5', 46134): SEND
+minimail-mail-b      | DNS query name=c.test type=15
+minimail-mail-b      | DNS query name=mail.c.test type=1
+minimail-reference   | 2026-12-14 11:00:26,143 [c.test] INFO 10.0.0.5:58656 disconnected
+minimail-reference   | 2026-12-14 11:03:22,715 [c.test] INFO 10.0.0.3:48234 connected
+minimail-reference   | 2026-12-14 11:03:22,716 [c.test] INFO 10.0.0.3:48234 [server b.test] HELLO -> 200
+minimail-reference   | 2026-12-14 11:03:22,720 [c.test] INFO 10.0.0.3:48234 [server b.test] RELAY -> 250
+minimail-reference   | 2026-12-14 11:03:22,721 [c.test] INFO 10.0.0.3:48234 closing: client closed the connection
+minimail-mail-a      | 2026-12-14 11:02:58,506 [INFO] FETCH user=alice msg_id=cc08946f-2201-4754-a81f-6a447123b327 attachments=1
+minimail-mail-a      | 2026-12-14 11:02:58,521 [INFO] Received command from ('10.0.0.5', 46532): QUIT
+minimail-mail-a      | 2026-12-14 11:02:58,521 [INFO] Client disconnected: ('10.0.0.5', 46532)
+minimail-reference   | 2026-12-14 11:03:22,721 [c.test] INFO 10.0.0.3:48234 disconnected
+minimail-reference   | 2026-12-14 11:03:24,271 [c.test] INFO 10.0.0.5:48264 connected
+minimail-reference   | 2026-12-14 11:03:24,338 [c.test] INFO 10.0.0.5:48264 [carol@c.test] LOGIN -> 200
+minimail-reference   | 2026-12-14 11:03:24,339 [c.test] INFO 10.0.0.5:48264 [carol@c.test] LIST -> 200
+minimail-reference   | 2026-12-14 11:03:24,340 [c.test] INFO 10.0.0.5:48264 [carol@c.test] QUIT -> 200
+minimail-reference   | 2026-12-14 11:03:24,340 [c.test] INFO 10.0.0.5:48264 disconnected
+minimail-mail-b      | 2026-12-14 11:03:22,721 [INFO] SEND msg_id=892398fb-2e41-4eb4-b588-7edef3c735ec from=bob@b.test to=carol@c.test relayed to c.test ok
+minimail-mail-b      | 2026-12-14 11:03:22,722 [INFO] Received command from ('10.0.0.5', 46134): QUIT
+minimail-mail-b      | 2026-12-14 11:03:22,722 [INFO] Client disconnected: ('10.0.0.5', 46134)
