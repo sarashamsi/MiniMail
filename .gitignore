@@ -14,3 +14,6 @@ relay_integration/
 *.zip
 persistence_test.json
 *.tar.gz
+results/test.bin
+results/received/
+results/received2/
