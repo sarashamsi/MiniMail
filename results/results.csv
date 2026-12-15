@@ -1,0 +1,6 @@
+file_bytes,duration_seconds,result,scenario,direction,sha256_match,msg_id,timestamp
+1048576,0.067,success,normal,a->b,yes,843b606b-c9ee-48fc-b593-620486590b54,2026-12-14T13:25:00
+1048576,0.022,success,normal,a->b,yes,9f8fe6d0-aee9-483c-93c1-81a81369b2eb,2026-12-14T13:25:06
+1048576,0.022,success,normal,a->b,yes,ce9b9a89-686c-4b16-b765-2d152c2b954c,2026-12-14T13:25:10
+1048576,0.105,success,normal,a->b,yes,52a9ddd0-8b84-4715-9c5e-ec386fafe69f,2026-12-15T14:17:29
+1048576,0.079,success,normal,a->b,yes,a13440fa-5f04-4a2d-bb61-386e1160f211,2026-12-15T14:19:25
