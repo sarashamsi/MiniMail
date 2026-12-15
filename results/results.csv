@@ -4,3 +4,8 @@ file_bytes,duration_seconds,result,scenario,direction,sha256_match,msg_id,timest
 1048576,0.022,success,normal,a->b,yes,ce9b9a89-686c-4b16-b765-2d152c2b954c,2026-12-14T13:25:10
 1048576,0.105,success,normal,a->b,yes,52a9ddd0-8b84-4715-9c5e-ec386fafe69f,2026-12-15T14:17:29
 1048576,0.079,success,normal,a->b,yes,a13440fa-5f04-4a2d-bb61-386e1160f211,2026-12-15T14:19:25
+1048576,0.411,success,loss1pct,a->b,yes,cab635ba-646a-46a8-95e2-2c527d1f06ad,2026-12-15T19:57:25
+1048576,1.087,success,loss1pct,a->b,yes,1e70080e-300d-4441-b1eb-8fc6bd43d062,2026-12-15T19:57:28
+1048576,0.957,success,loss1pct,a->b,yes,20a93cdc-c599-4aa6-9200-7c33c07a0c46,2026-12-15T19:57:31
+1048576,0.373,success,loss1pct,a->b,yes,8de5999b-5fab-46f3-bb99-df6992d8f4cf,2026-12-15T19:57:35
+1048576,0.361,success,loss1pct,a->b,yes,bcdb7ae8-5252-4844-b2ae-49a07b9f2bb7,2026-12-15T19:57:37
