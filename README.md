@@ -13,7 +13,8 @@ a tiny authoritative name server, and a command-line client.
 | `client/` | Command-line client (`client.py`) with an interactive shell |
 | `tests/` | Unit tests and a live two-server integration test |
 | `tools/` | `measure_transfer.py` (1 MiB transfer timing -> `results/results.csv`), `protocol_probe.py` (spec checks, PASS/FAIL output) |
-| `results/` | Experiment evidence: `results.csv`, `*.pcap`, logs, traffic report |
+| `results/` | Experiment evidence: `results.csv`, `transfer_normal.pcap`, `transfer_loss.pcap`, `logs/` (unit tests, protocol probe, compose logs, interop run) |
+| `report/` | `MiniMail_Wireshark_Report.pdf`: traffic analysis (normal vs. 1 % loss) |
 | `docs/` | `CONTRACT.md` (protocol and shared interfaces) and `HANDOFF.md` (server notes) |
 | `docker-compose.yml`, `Dockerfile`, `zones.txt` | Multi-container deployment: `a.test`, `b.test`, name server |
 
@@ -43,6 +44,9 @@ DOMAIN=b.test NAME_SERVER=127.0.0.1 NAME_SERVER_PORT=5353 LISTEN_PORT=2526 RELAY
 are swapped. In Docker both servers use 2525.
 
 ### Client
+
+Global options (`--host`, `--port`, `--download-dir`) go *before* the command; `--user` and
+`--password` go after it.
 
 ```sh
 python client/client.py --port 2525 register --user alice --password pw
@@ -77,27 +81,63 @@ Downloaded attachments are checked against the SHA-256 in the message and discar
 ## Docker
 
 ```sh
-docker compose up --build
+docker load -i minimail-reference-1.0.tar.gz   # once; the image tarball is not in the repo
+docker compose up --build -d
+docker compose ps                              # nameserver, mail-a, mail-b, reference: Up
 ```
 
 Starts `nameserver` (10.0.0.10), `mail-a` (`a.test`, 10.0.0.2), `mail-b` (`b.test`, 10.0.0.3)
-and the course `reference` server (`c.test`, 10.0.0.4, image `minimail-reference:1.0` must
-already exist locally). Ports are only exposed inside the Docker network; run the client with
-`docker build -f client/Dockerfile -t minimail-client .` and attach it to `minimail_net`
-(for example `docker run --rm -it --network <project>_minimail_net -e MINIMAIL_HOST=mail-a minimail-client`).
+and the course `reference` server (`c.test`, 10.0.0.4, accounts `carol:carol-pass` and
+`dave:dave-pass`). Ports are only reachable inside the Docker network, so the client runs as a
+container (service `client`, profile `tools`, `./results` mounted at `/results`):
+
+```sh
+mm() { docker compose run --rm client "$@"; }
+mm --host mail-a register --user alice --password pw
+mm --host mail-b register --user bob   --password pw
+mm --host mail-a send --user alice --password pw --to bob@b.test --subject t1 --body hi --attach /results/test.bin
+mm --host mail-b list --user bob --password pw
+mm --host mail-b --download-dir /results/received fetch <msg_id> --user bob --password pw
+mm --host reference list --user carol --password carol-pass
+```
+
+Stop everything with `docker compose down` (add `-v` to also delete the mail data volumes).
 
 ## Experiments (part 4)
 
+Transfer of a 1 MiB file `alice@a.test` -> `bob@b.test`, five runs per scenario, run inside Docker:
+
 ```sh
-# normal network, then again after `tc qdisc add dev eth0 root netem delay 10ms loss 1%` on mail-a/mail-b
-python tools/measure_transfer.py --scenario normal  --send-port 2525 --sender alice --to bob@b.test --recv-port 2526 --receiver bob
-python tools/measure_transfer.py --scenario loss1pct --send-port 2525 --sender alice --to bob@b.test --recv-port 2526 --receiver bob
+# normal network
+docker compose run --rm --entrypoint python client /app/tools/measure_transfer.py \
+  --scenario normal --out /results/results.csv --send-host mail-a --sender alice \
+  --to bob@b.test --recv-host mail-b --receiver bob
+
+# 10 ms delay and 1 % loss on both mail servers
+docker compose exec mail-a tc qdisc add dev eth0 root netem delay 10ms loss 1%
+docker compose exec mail-b tc qdisc add dev eth0 root netem delay 10ms loss 1%
+#   ... same measure_transfer command with --scenario loss1pct ...
+docker compose exec mail-a tc qdisc del dev eth0 root
+docker compose exec mail-b tc qdisc del dev eth0 root
+
+# packet capture on the mail-a network namespace
+docker run -d --name tcpcap --net container:minimail-mail-a -v "$(pwd)/results:/out" \
+  nicolaka/netshoot tcpdump -i eth0 -w /out/transfer_loss.pcap "tcp port 2525 or udp port 53"
 ```
 
 Each run appends `file_bytes,duration_seconds,result,...` to `results/results.csv` (failures are
-recorded too, with the msg_id to retry). Inside Docker:
-`docker compose run --rm --entrypoint python client /app/tools/measure_transfer.py --scenario normal ...`.
-`tools/protocol_probe.py` prints PASS/FAIL for the protocol rules of section 5 of the assignment.
+recorded too, with the msg_id to retry). Locally (without Docker) use `--send-port`/`--recv-port`
+instead of `--send-host`/`--recv-host`. `tools/protocol_probe.py` prints PASS/FAIL for the protocol
+rules of section 5 of the assignment.
+
+| Scenario | Runs | Mean time | Min / max | TCP retransmissions | Duplicate ACKs |
+|----------|------|-----------|-----------|---------------------|----------------|
+| `normal` | 5, all `sha256_match=yes` | 0.059 s | 0.022 / 0.105 s | 0 | 0 |
+| `loss1pct` | 5, all `sha256_match=yes` | 0.638 s | 0.361 / 1.087 s | 10 (all fast retransmit) | 35 |
+
+Retransmissions and duplicate ACKs were counted with `tshark -Y tcp.analysis.retransmission` /
+`tcp.analysis.duplicate_ack`. `transfer_normal.pcap` holds one run, `transfer_loss.pcap` all five.
+Details and screenshots: `report/MiniMail_Wireshark_Report.pdf`.
 
 ## Tests
 
@@ -118,12 +158,30 @@ removed in every failure case.
 
 ## Status / not yet done
 
-Fill this in honestly before submitting; the course requires unimplemented parts to be listed.
+Implemented and checked:
 
-- [ ] Interoperability run against `minimail-reference:1.0` (text and attachment, both directions)
-- [ ] Part 4 experiment: 1 MiB transfer without and with `tc qdisc add dev eth0 root netem delay 10ms loss 1%`
-- [ ] `results/results.csv`, `*.pcap` and the 3-page traffic report in `results/`
-- [ ] Saved test outputs and logs for every part
+- Parts 1-3 (accounts, SEND/LIST/FETCH/DELETE, DNS-based relay, attachments with SHA-256):
+  44 unit tests, DNS robustness test and the live two-server test pass
+  (`results/logs/unit_tests.txt`); `tools/protocol_probe.py` passes 36/36
+  (`results/logs/protocol_probe.txt`).
+- Interoperability with `minimail-reference:1.0` (`c.test`): text and a 1 MiB attachment with
+  hash verification in both directions (a.test -> c.test, c.test -> a.test, b.test -> c.test).
+  Evidence: `results/logs/interop.txt` and the server logs in `results/logs/compose_logs.txt`.
+- Part 4: five runs each of `normal` and `loss1pct` in `results/results.csv`, packet captures
+  `results/transfer_normal.pcap` and `results/transfer_loss.pcap`, and the traffic report in
+  `report/`.
+
+Known limitations (not implemented or not covered):
+
+- The interoperability runs were done by hand with the CLI client; they are not part of the
+  automated tests.
+- The experiments cover one direction (`a.test` -> `b.test`) and one file size (1 MiB). Delay and
+  loss were applied on `mail-a` and `mail-b` only, and the capture was taken on `mail-a`.
+  They ran on Docker Desktop (macOS), i.e. a virtual network, so absolute times are not
+  representative of a real network.
+- No encryption: user names, passwords and mail bodies cross the network in clear text
+  (visible in the report). `SHA-256` only protects file integrity.
+- A request with invalid JSON gets `400` and the server then closes that connection.
 
 ## Design notes
 
