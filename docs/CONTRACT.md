@@ -1,113 +1,134 @@
-﻿# MiniMail - Shared Technical Contract
+# MiniMail - Technical Contract
 
-## 1. Project Structure
-- mailserver/: email server implementation
-- docs/: project documentation
-- tests/: automated tests
-- data/: persistent application data (not tracked by Git)
+Reference for the protocol, the shared interfaces and the configuration of the final
+implementation. For how to run and test the project see `README.md`.
 
-## 2. Network Protocol
-- Transport: TCP
-- Server port: 2525 (configurable)
-- Frame header: 4-byte unsigned integer, big-endian
-- Payload: UTF-8 encoded JSON
-- Maximum JSON payload: 1,048,576 bytes
-- Each request must receive its response before the next request.
-- The receiver must support fragmented and consecutive frames.
-- Each JSON request must be a JSON object.
+## 1. Repository structure
 
-## 3. Server Handler Interface
-All command handlers use this signature:
+| Path | Content |
+|------|---------|
+| `mailserver/` | Mail server: `server.py`, `handlers.py`, `protocol.py`, `context.py`, `store.py`, `attachments.py`, `resolver.py`, `relay.py` |
+| `nameserver/` | UDP DNS server (`A` and `MX` records from `zones.txt`) |
+| `client/` | Command-line client with an interactive shell |
+| `tools/` | `measure_transfer.py`, `protocol_probe.py` |
+| `tests/` | Unit tests, DNS test, live two-server integration test |
+| `results/`, `report/` | Experiment evidence (csv, pcap, logs) and the traffic report |
+| `docs/` | This file |
 
-    handler(conn, state, msg)
+Runtime data (`data/`, `*.db`, temporary files) is never committed.
 
-The handler is responsible for sending its response.
+## 2. Network protocol
 
-Initial connection state:
+- Transport: TCP, default port 2525.
+- Frame: 4-byte unsigned big-endian length, then a UTF-8 JSON object (1 to 1,048,576 bytes).
+- One request, one response. The receiver must handle fragmented and consecutive frames.
+- Every request is a JSON object with an uppercase `type`.
+- Attachment bytes are sent raw (no framing, no JSON) on the same connection: after the server's
+  `202` for an upload, and right after the `FETCH` response for a download. Their sizes and
+  SHA-256 hashes come from the `attachments` list in the JSON message.
 
-    state = {
-        "user": None,
-        "peer_domain": None
-    }
+### Response codes
 
-## 4. Allowed Commands
-Before login:
-- REGISTER
-- LOGIN
-- HELLO
-- QUIT
+| Code | Meaning |
+|------|---------|
+| 200 | Success |
+| 202 | Server accepted the message and waits for the attachment bytes |
+| 250 | `RELAY` accepted by the destination server |
+| 400 | Invalid request or field, unknown command |
+| 401 | Wrong user name or password |
+| 403 | Command not allowed in the current connection state |
+| 404 | Email not found in this user's mailbox |
+| 409 | Duplicate registration, or same `msg_id` with different content |
+| 451 | Temporary failure (DNS or destination unreachable, storage error, attachment hash mismatch) |
+| 550 | Unknown recipient or domain |
 
-After local login:
-- SEND
-- LIST
-- FETCH
-- DELETE
-- QUIT
+Error responses use the same `type` as the request (`ERROR` if the command is unknown).
+`SEND` responses always carry `msg_id`. A request with invalid JSON gets `400` and the server
+then closes that connection.
 
-After successful HELLO:
-- RELAY
-- QUIT
+## 3. Connection state and allowed commands
 
-A command not allowed in the current state receives code 403.
+Handlers have the signature `handler(conn, state, msg)`, send their own response and return
+`False` to close the connection. Initial state: `{"user": None, "peer_domain": None}`.
 
-## 5. Environment Variables
-- DOMAIN: local email domain (required)
-- NAME_SERVER: name server address
-- DATA_DIR: persistent data directory
-- LISTEN_PORT: TCP listening port (default 2525)
-- TEMP_DIR: temporary files directory
-- DB_PATH: SQLite database path
-- ATTACHMENTS_DIR: permanent attachment directory
-- NAME_SERVER_PORT: DNS server port
-- RELAY_PORT: server-to-server communication port
+| State | Allowed commands |
+|-------|------------------|
+| Before login | `REGISTER`, `LOGIN`, `HELLO`, `QUIT` |
+| After `LOGIN` | `SEND`, `LIST`, `FETCH`, `DELETE`, `QUIT` |
+| After `HELLO` (server to server) | `RELAY`, `QUIT` |
 
-## 6. Database
-SQLite is used for persistent storage.
+Anything else gets `403`. Handlers are registered in the `HANDLERS` dictionary by command name.
 
-Tables:
-- users(name PRIMARY KEY, salt, password_hash)
-- mails(msg_id, owner, sender, recipient, subject, body, attachments_json, is_read, complete)
-- delivered_ids(msg_id PRIMARY KEY, fingerprint)
+## 4. Environment variables
 
-The mail table uses the composite primary key (msg_id, owner).
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `DOMAIN` | required | Mail domain of this server (the server refuses to start without it) |
+| `LISTEN_PORT` | 2525 | TCP port the server listens on |
+| `RELAY_PORT` | 2525 | Port used to reach other mail servers |
+| `NAME_SERVER` | - | Address of the DNS server |
+| `NAME_SERVER_PORT` | 53 | DNS port |
+| `DATA_DIR` | `data` | Base directory for all runtime data |
+| `DB_PATH` | `DATA_DIR/minimail.db` | SQLite database |
+| `TEMP_DIR` | `DATA_DIR/tmp` | Temporary upload files |
+| `ATTACHMENTS_DIR` | `DATA_DIR/attachments` | Verified attachments |
 
-Only complete emails are visible through LIST and FETCH.
+Name server: `DNS_HOST`, `DNS_PORT`, `ZONES_PATH`. Client: `MINIMAIL_HOST`, `MINIMAIL_PORT`,
+`MINIMAIL_DOWNLOAD_DIR`, `MINIMAIL_PASSWORD`. In Docker the data directory is `/app/data`,
+backed by a named volume per server.
 
-Delivered message IDs must remain recorded even after an email is deleted.
+## 5. Storage
 
-## 7. Attachment Storage
-Final attachment path:
+SQLite tables:
 
-    DATA_DIR/attachments/<msg_id>/<index>_<name>
+- `users(name PRIMARY KEY, salt, password_hash)`: PBKDF2-HMAC-SHA256, 100,000 iterations,
+  random salt per user.
+- `mails(msg_id, owner, sender, recipient, subject, body, attachments_json, is_read, complete)`
+  with primary key `(msg_id, owner)`. Only `complete = 1` mails are visible to `LIST` and `FETCH`.
+- `delivered_ids(msg_id PRIMARY KEY, fingerprint)`: every accepted `msg_id` with a hash of its
+  content, kept after the mail is deleted. Same id and same content is a duplicate (`200`);
+  same id and different content is `409`.
 
-Temporary files:
+Attachments: temporary files in `TEMP_DIR`, then moved to
+`ATTACHMENTS_DIR/<msg_id>/<index>_<name>` once every hash matches. Incomplete mails and their
+temporary files are removed when the server starts. Internal file paths are never sent to clients.
 
-    DATA_DIR/tmp/
+## 6. Attachment transfer rules
 
-Temporary files must not be treated as completed attachments.
+- At most 10 attachments per message; each is a JSON object with `name` (a plain file name),
+  `size` (0 to 64 MiB) and `sha256` (64 lowercase hex characters).
+- Receiving waits at most 10 seconds for data. On a hash mismatch the server replies `451` and keeps
+  the connection open (all bytes were read). On timeout or a lost connection it closes the
+  connection without a reply, and removes the temporary files and the unfinished mail.
+- A failed `SEND` can be repeated with the same `msg_id`; the destination never stores it twice.
 
-## 8. Response Rules
-- Responses contain type and code.
-- Error responses use the same type as the request.
-- Unknown commands and invalid requests receive code 400.
-- Unauthorized commands receive code 403.
-- Responses must follow the project specification.
+## 7. Server to server delivery
 
-## 9. Handler Registration
+1. Resolve the destination domain: `MX` record first, then the `A` record of that host
+   (answers are cached until their TTL expires; each query waits 1 second and is repeated up to
+   3 more times).
+2. Open a TCP connection to `RELAY_PORT`, send `HELLO {"domain": <own domain>}`, then `RELAY`
+   with `msg_id`, `from`, `to`, `subject`, `body`, `attachments` (and the raw bytes after `202`).
+3. The destination checks that the `from` domain matches the `HELLO` domain (`403` otherwise),
+   that the recipient exists (`550`), and answers `250`, `409` or `451`.
+4. The origin server turns `250` into `200` for its client and passes other codes and reasons on.
+   Nothing is stored locally for mail destined to another domain.
 
-The server maintains a HANDLERS dictionary:
+## 8. Name server
 
-    HANDLERS = {}
+`zones.txt` lines have the form `name TYPE ttl value...`:
 
-Each command is registered by its uppercase type.
+    a.test       MX  30  10 mail.a.test
+    mail.a.test  A   30  10.0.0.2
 
-Example:
+Only `A` and `MX` queries with one question are answered, in binary RFC 1035 format.
+Unknown names get `NXDOMAIN`. Fixed Docker addresses: name server 10.0.0.10, `mail-a` 10.0.0.2,
+`mail-b` 10.0.0.3, `reference` 10.0.0.4, `client` 10.0.0.5.
 
-    HANDLERS["LOGIN"] = handle_login
+## 9. Responsibilities
 
-## 10. Team Responsibilities
-- Person 1: server core, database, authentication and local mail commands.
-- Person 2: server-to-server communication and relay.
-- Person 3: client and attachment transfer.
-
-This contract reflects the current server implementation and should be reviewed during final team integration.
+| Person | Scope |
+|--------|-------|
+| Sara | Server core, SQLite store, authentication, local commands, relay, resolver, attachment streaming, logging |
+| Yekta | `nameserver/`, `zones.txt`, Docker Compose, relay and DNS tests, packet-loss experiment, pcap and traffic report |
+| Bahar | `client/`, client tests, `tools/`, store conflict handling, reference-server interoperability runs, `results.csv` |

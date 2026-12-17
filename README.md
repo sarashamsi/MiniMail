@@ -15,7 +15,7 @@ a tiny authoritative name server, and a command-line client.
 | `tools/` | `measure_transfer.py` (1 MiB transfer timing -> `results/results.csv`), `protocol_probe.py` (spec checks, PASS/FAIL output) |
 | `results/` | Experiment evidence: `results.csv`, `transfer_normal.pcap`, `transfer_loss.pcap`, `logs/` (unit tests, protocol probe, compose logs, interop run) |
 | `report/` | `MiniMail_Wireshark_Report.pdf`: traffic analysis (normal vs. 1 % loss) |
-| `docs/` | `CONTRACT.md` (protocol and shared interfaces) and `HANDOFF.md` (server notes) |
+| `docs/` | `CONTRACT.md` (protocol, configuration and shared interfaces) |
 | `docker-compose.yml`, `Dockerfile`, `zones.txt` | Multi-container deployment: `a.test`, `b.test`, name server |
 
 ## Protocol in one paragraph
