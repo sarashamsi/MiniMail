@@ -1,0 +1,21 @@
+== t2: alice(a.test) -> carol(c.test), attachment
+ 1. * alice@a.test             t2                             a920ca1d-4896-48e7-814f-a31b8b028a9d
+ 2. * bob@b.test               t4                             892398fb-2e41-4eb4-b588-7edef3c735ec
+(* = unread)
+== t3: carol(c.test) -> alice(a.test), attachment fetched and verified
+From:    carol@c.test
+To:      alice@a.test
+Subject: t3
+
+hi
+
+[attachment saved: /results/received2/test_1.bin (1048576 bytes, sha256 OK)]
+921f0fb0c55216f4d9f7db492adc26337c0fa32aa55ef4771455e563d57df583  results/test.bin
+921f0fb0c55216f4d9f7db492adc26337c0fa32aa55ef4771455e563d57df583  results/received2/test.bin
+921f0fb0c55216f4d9f7db492adc26337c0fa32aa55ef4771455e563d57df583  results/received2/test_1.bin
+== t4: bob(b.test) -> carol(c.test)
+sent (id 0097d70f-7003-43b5-9856-96b1a292f15a)
+ 1. * alice@a.test             t2                             a920ca1d-4896-48e7-814f-a31b8b028a9d
+ 2. * bob@b.test               t4                             892398fb-2e41-4eb4-b588-7edef3c735ec
+ 3. * bob@b.test               t4                             0097d70f-7003-43b5-9856-96b1a292f15a
+(* = unread)
