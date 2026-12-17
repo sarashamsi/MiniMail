@@ -15,7 +15,7 @@ a tiny authoritative name server, and a command-line client.
 | `tools/` | `measure_transfer.py` (1 MiB transfer timing -> `results/results.csv`), `protocol_probe.py` (spec checks, PASS/FAIL output) |
 | `results/` | Experiment evidence: `results.csv`, `transfer_normal.pcap`, `transfer_loss.pcap`, `logs/` (unit tests, protocol probe, compose logs, interop run) |
 | `report/` | `MiniMail_Wireshark_Report.pdf`: traffic analysis (normal vs. 1 % loss) |
-| `docs/` | `CONTRACT.md` (protocol, configuration and shared interfaces) |
+| `docs/` | `CONTRACT.md` (protocol and shared interfaces) and `HANDOFF.md` (server notes) |
 | `docker-compose.yml`, `Dockerfile`, `zones.txt` | Multi-container deployment: `a.test`, `b.test`, name server |
 
 ## Protocol in one paragraph
@@ -170,6 +170,8 @@ Implemented and checked:
 - Part 4: five runs each of `normal` and `loss1pct` in `results/results.csv`, packet captures
   `results/transfer_normal.pcap` and `results/transfer_loss.pcap`, and the traffic report in
   `report/`.
+- Destination unreachable during an attachment transfer: the sender gets `451` with a reason,
+  no incomplete mail appears and no temporary files remain (`results/logs/disconnect_test.txt`).
 
 Known limitations (not implemented or not covered):
 
