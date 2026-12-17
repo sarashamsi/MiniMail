@@ -21,3 +21,4 @@ results/test.bin
 results/received/
 results/received2/
 .DS_Store
+results/big.bin

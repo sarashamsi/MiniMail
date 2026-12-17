@@ -1,0 +1,21 @@
+== send 20 MiB a.test -> b.test; mail-b is stopped 6 s into the transfer
+ Container minimail-mail-a Running 
+ Container minimail-mail-b Running 
+ Container minimail-nameserver Running 
+ Container minimail-main-client-run-a8d8ff5b6632 Creating 
+ Container minimail-main-client-run-a8d8ff5b6632 Created 
+ Container minimail-mail-b Stopping 
+ Container minimail-mail-b Stopped 
+error 451: attachment transfer failed: [Errno 32] Broken pipe
+to retry without creating a duplicate, add: --msg-id 2c453b35-35b7-46e5-93c0-237490bd7f9e
+exit status: 1
+ Container minimail-mail-b Starting 
+ Container minimail-mail-b Started 
+== bob's mailbox on b.test (must NOT contain the email)
+ Container minimail-mail-b Running 
+ Container minimail-nameserver Running 
+ Container minimail-mail-a Running 
+ Container minimail-main-client-run-71840c264785 Creating 
+ Container minimail-main-client-run-71840c264785 Created 
+(inbox is empty)
+== temporary files left on mail-a and mail-b (must be empty)
